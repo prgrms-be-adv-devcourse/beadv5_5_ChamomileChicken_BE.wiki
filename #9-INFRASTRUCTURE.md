@@ -1,9 +1,9 @@
-## 1. 서버 사양
+# 1. 서버 사양
 - AWS EC2 t3.large
 - AWS EC3 t3.medium
 <br/>
 
-## 2. 세미 배포 방식 및 서버 역할
+# 2. 세미 배포
 - 배포 방식 : Docker compose
 <br/>
 
@@ -13,7 +13,66 @@
 3. KafKa
 <br/>
 
-## 3. 파이널 배포 방식 및 서버 역할
+## 2-1. Docker 및 Docker compose 설치
+```
+# Docker 란?
+  애플리케이션을 컨테이너 형태로 실행하기 위한 도구.
+  어디서 실행하든 똑같이 동작하게 만들기 위해 사용.
+
+# Container 란?
+  애플리케이션을 실행하기 위한 독립된 실행 환경.
+
+# Docker compose 란?
+  여러 Docker 컨테이너를 한 번에 관리하는 설정 파일.
+  여러 Docker를 한 번에 쉽게 관리하려고 사용.
+```
+설치 방법은 아래와 같습니다.
+
+### - Docker 설치
+```
+Ubuntu 기본 저장소의 docker.io 패키지는 최신 버전이 아닐 수 있습니다.
+
+추후 Kubernetes(K8s) 및 최신 Docker 기능 사용을 위해
+Docker 공식 저장소를 등록하여 최신 버전으로 설치하였습니다.
+```
+
+#### 1. 기존 docker.io 대신 Docker 공식 저장소 사용
+```
+sudo apt-get install ca-certificates curl gnupg lsb-release
+```
+
+#### 2. Docker GPG Key 등록
+```
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
+sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+```
+
+#### 3. Docker Repository 등록
+```
+echo \
+"deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] \
+https://download.docker.com/linux/ubuntu \
+$(lsb_release -cs) stable" | \
+sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+```
+
+#### 4. 패키지 목록 갱신
+```
+sudo apt-get update
+```
+
+#### 5. Docker 설치
+```
+sudo apt-get install docker-ce docker-ce-cli containerd.io \
+docker-buildx-plugin docker-compose-plugin
+```
+### - Docker compose 설치
+
+
+
+
+## 3. 파이널 배포
 - 배포 방식 : Kubernetes(k3s 사용)
 <br/>
 
