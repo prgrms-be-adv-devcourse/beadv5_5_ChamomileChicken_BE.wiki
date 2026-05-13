@@ -289,6 +289,9 @@ Service / Ingress 연결
 
 - Secret
   민감 정보 관리
+
+- NodePort
+  Kubernetes 내부 서비스를 서버 포트를 통해 외부에 공개하는 방식
 ```
 ### ConfigMap, Secret 적용 목록
 1. 모듈 공통 환경 변수
@@ -373,13 +376,15 @@ api-gateway rollout restart
 ```
 Java 기반 모듈
 ```
-### Port Forwarding
+### Port 외부 접근
 ```
 Java 모듈과 모니터링은 서로 다른 EC2에 존재하기 때문에,
-Port Forwarding 필수.
+외부 접근 허용이 필수.
 ```
 어떻게?
 ```
+medium -> large 접근 허용
+medium private IP -> large NodePort 접근 허용
 
 ```
 <br/>
