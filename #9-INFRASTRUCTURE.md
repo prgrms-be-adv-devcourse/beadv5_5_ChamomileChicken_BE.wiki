@@ -368,12 +368,20 @@ yml 파일 수정
         ↓
 api-gateway rollout restart
 ```
-## 모니터링
-### - 모니터링 대상
+### 모니터링
+#### - 모니터링 대상
 ```
 Java 기반 모듈
 ```
-### Port
+### Port Forwarding
+```
+Java 모듈과 모니터링은 서로 다른 EC2에 존재하기 때문에,
+Port Forwarding 필수.
+```
+어떻게?
+```
+
+```
 <br/>
 
 # 파이널 기준 md path
