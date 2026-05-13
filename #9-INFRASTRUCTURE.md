@@ -293,9 +293,9 @@ GitHub secret 관리
 {service-name}_SECRET_ENV
 ```
 4. Gateway Whitelist
-GitHub secret 관리
+GitHub yml 관리
 ```
-
+gateway-rules-config
 ```
 5. DB
 EC2 직접 관리
@@ -303,7 +303,61 @@ EC2 직접 관리
 db-secret
 ```
 
-# md path
+### 전체 배포 흐름
+#### - Java 기반 모듈 배포 흐름
+```
+각 모듈들 코드 수정
+        ↓
+모듈에 해당되는 CI/CD workflow 실행
+        ↓
+Dockerfile build
+        ↓
+Docker Hub push builded Dockerfile
+        ↓
+EC2 self hosted runner
+        ↓
+EC2 내 특정 경로에 yml 파일 복사
+        ↓
+deploy-app.sh 실행
+        ↓
+Docker Hub 이미지 pull
+        ↓
+yml apply
+        ↓
+Health check
+```
+
+#### - 수정 된 환경 변수 적용
+```
+Git Hub Secret 수정
+        ↓
+Actions의 Deloy Gatewaty Rules Config
+        ↓
+모듈 or All select Box로 선택 후 적용할 ConfigMap, Secret 선택
+        ↓
+Run workflow
+        ↓
+특정 경로에 cp ENV File
+        ↓
+쿠버네티스에 적용 가능한 ConfigMap, Secret으로 변환
+        ↓
+yml restart rollout restart
+```
+#### - 수정 된 gateway-rule 적용
+```
+yml 파일 수정
+        ↓
+자동으로 workflow 실행
+        ↓
+특정 경로로 yml 파일 cp
+        ↓
+쿠버네티스에 적용 가능한 ConfigMap 변환
+        ↓
+api-gateway rollout restart
+```
+<br/>
+
+# 파이널 기준 md path
 01. K3s 설치 : [k3s-install.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-install.md)
 02. K3s 간단 개념 :  [k3s-concept.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-concept.md)
 03. Java 기반 모듈 yml : [k3s-yml.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-yml.md)
