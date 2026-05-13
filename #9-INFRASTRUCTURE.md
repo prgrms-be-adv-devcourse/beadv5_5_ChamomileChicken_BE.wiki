@@ -13,7 +13,7 @@
 3. KafKa
 <br/>
 
-## 2-1. Docker 및 Docker compose 설치
+## 2-1. Docker 및 Docker compose 개념
 ```
 # Docker 란?
   애플리케이션을 컨테이너 형태로 실행하기 위한 도구.
@@ -29,26 +29,40 @@
 # Dockerfile 이란?
   Docker 이미지를 생성하기 위한 설정 파일입니다.
   애플리케이션 실행에 필요한 환경을 코드 형태로 정의합니다.
-```
-설치 방법은 아래와 같습니다.
 
+# docker daemon 설정을 하는 이유는?
+  설정 없이 사용하면, 로그와 이미지 및 데이터 누적으로 디스크 용량이 부족할 수 있습니다.
+  해당 파일을 설정 하는 이유는 관리하기 위함입니다.
+
+  다음 문제들을 예방 할 수 있습니다.
+
+  - Docker 로그 무한 증가 방지
+  - 디스크 용량 부족 예방
+  - Docker 데이터 저장 위치 관리
+  - 운영 중인 서버 안정성 향상
+```
+### 전체 구성도
+```
+GitHub Actions
+        ↓
+Docker Image Build
+        ↓
+Docker Hub Push
+  ↓
+k3s Server Pull
+        ↓
+Deployment Update
+        ↓
+Service / Ingress 연결
+```
+
+## 2-2. Docker 및 Docker compose 설치
 ### - Docker 설치
 ```
 Ubuntu 기본 저장소의 docker.io 패키지는 최신 버전이 아닐 수 있습니다.
 
 추후 Kubernetes(K8s) 및 최신 Docker 기능 사용을 위해
 Docker 공식 저장소를 등록하여 최신 버전으로 설치하였습니다.
-
-**docker daemon 설정을 하는 이유는?**
-설정 없이 사용하면, 로그와 이미지 및 데이터 누적으로 디스크 용량이 부족할 수 있습니다.
-해당 파일을 설정 하는 이유는 관리하기 위함입니다.
-
-다음 문제들을 예방 할 수 있습니다.
-
-- Docker 로그 무한 증가 방지
-- 디스크 용량 부족 예방
-- Docker 데이터 저장 위치 관리
-- 운영 중인 서버 안정성 향상
 ```
 
 #### 1. 기존 docker.io 대신 Docker 공식 저장소 사용
@@ -209,7 +223,7 @@ services:
 - restart
   서버 재부팅 시 자동 실행 설정
 ```
-
+<br/>
 
 # 3. 파이널 배포
 - 배포 방식 : Kubernetes(k3s 사용)
@@ -228,7 +242,68 @@ services:
 1. 모니터링
 <br/>
 
-## md path
+## Kubernetes(k3s) 배포 구조
+### 왜 Kubernetes를 사용했을까?
+```
+Docker Compose는 단일 서버 기반 운영에는 간단하고 편리하지만,
+서비스 규모 증가 및 운영 자동화를 위해 Kubernetes(k3s) 기반으로 전환하였습니다.
+```
+### 전체 구성도
+```
+GitHub Actions
+        ↓
+Docker Image Build
+        ↓
+Docker Hub Push
+        ↓
+k3s Server Pull
+        ↓
+Deployment Update
+        ↓
+Service / Ingress 연결
+```
+### Kubernetes 주요 구성 요소
+```
+- Deployment
+  애플리케이션 배포 및 관리
+
+- Service
+  내부 네트워크 연결
+
+- Ingress
+  외부 접근 처리
+
+- ConfigMap
+  설정 관리
+
+- Secret
+  민감 정보 관리
+```
+### ConfigMap, Secret 적용 목록
+1. 모듈 공통 환경 변수
+GitHub secret 관리
+```
+COMMON_CONFIG_ENV
+COMMON_SECRET_ENV
+```
+2. 각 모듈
+GitHub secret 관리
+```
+{service-name}_CONFIG_ENV
+{service-name}_SECRET_ENV
+```
+4. Gateway Whitelist
+GitHub secret 관리
+```
+
+```
+5. DB
+EC2 직접 관리
+```
+db-secret
+```
+
+# md path
 01. K3s 설치 : [k3s-install.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-install.md)
 02. K3s 간단 개념 :  [k3s-concept.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-concept.md)
 03. Java 기반 모듈 yml : [k3s-yml.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-yml.md)
