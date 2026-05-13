@@ -337,7 +337,9 @@ Actions의 Deloy Gatewaty Rules Config
         ↓
 Run workflow
         ↓
-특정 경로에 cp ENV File
+apply-env.sh 실행
+        ↓
+작업 ENV 파일 확인 후 권한 부여
         ↓
 쿠버네티스에 적용 가능한 ConfigMap, Secret으로 변환
         ↓
