@@ -248,6 +248,17 @@ services:
 Docker Compose는 단일 서버 기반 운영에는 간단하고 편리하지만,
 서비스 규모 증가 및 운영 자동화를 위해 Kubernetes(k3s) 기반으로 전환하였습니다.
 ```
+### 설치 방법
+자세한 것은 md 참조
+```
+curl -sfL https://get.k3s.io | sh -
+```
+권한 문제가 발생 할 경우.
+```
+mkdir -p /home/ubuntu/.kube
+sudo cp /etc/rancher/k3s/k3s.yaml /home/ubuntu/.kube/config
+sudo chown ubuntu:ubuntu /home/ubuntu/.kube/config
+```
 ### 전체 구성도
 ```
 GitHub Actions
@@ -357,6 +368,12 @@ yml 파일 수정
         ↓
 api-gateway rollout restart
 ```
+## 모니터링
+### - 모니터링 대상
+```
+Java 기반 모듈
+```
+### Port
 <br/>
 
 # 파이널 기준 md path
