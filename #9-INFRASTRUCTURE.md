@@ -22,9 +22,13 @@
 # Container 란?
   애플리케이션을 실행하기 위한 독립된 실행 환경.
 
-# Docker compose 란?
+# Docker Compose 란?
   여러 Docker 컨테이너를 한 번에 관리하는 설정 파일.
   여러 Docker를 한 번에 쉽게 관리하려고 사용.
+
+# Dockerfile 이란?
+  Docker 이미지를 생성하기 위한 설정 파일입니다.
+  애플리케이션 실행에 필요한 환경을 코드 형태로 정의합니다.
 ```
 설치 방법은 아래와 같습니다.
 
@@ -34,6 +38,17 @@ Ubuntu 기본 저장소의 docker.io 패키지는 최신 버전이 아닐 수 �
 
 추후 Kubernetes(K8s) 및 최신 Docker 기능 사용을 위해
 Docker 공식 저장소를 등록하여 최신 버전으로 설치하였습니다.
+
+**docker daemon 설정을 하는 이유는?**
+설정 없이 사용하면, 로그와 이미지 및 데이터 누적으로 디스크 용량이 부족할 수 있습니다.
+해당 파일을 설정 하는 이유는 관리하기 위함입니다.
+
+다음 문제들을 예방 할 수 있습니다.
+
+- Docker 로그 무한 증가 방지
+- 디스크 용량 부족 예방
+- Docker 데이터 저장 위치 관리
+- 운영 중인 서버 안정성 향상
 ```
 
 #### 1. 기존 docker.io 대신 Docker 공식 저장소 사용
@@ -67,12 +82,136 @@ sudo apt-get update
 sudo apt-get install docker-ce docker-ce-cli containerd.io \
 docker-buildx-plugin docker-compose-plugin
 ```
-### - Docker compose 설치
+
+#### 6. Docker 설정 파일 수정
+```
+sudo nano /etc/docker/daemon.json
+```
+아래의 형식과 같이 저장합니다.
+```
+{
+  "data-root": "/home/ubuntu/docker-data",
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "100m",
+    "max-file": "3"
+  }
+}
+```
+```
+- data-root
+  Docker 이미지, 컨테이너, 볼륨 등의 저장 위치를 지정
+
+- log-driver
+  Docker 로그 저장 방식을 지정합니다. 기본적으로 json-file을 사용
+
+- max-size
+  로그 파일 1개의 최대 크기
+
+- max-file
+  최대 로그 파일 개수입니다. 초과 시 오래된 로그부터 삭제
+```
+### - Dockerfile 생성
+```
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+COPY build/libs/*.jar app.jar
+
+ENV SPRING_PROFILES_ACTIVE=prod
+
+VOLUME /app/logs
+
+EXPOSE 9007
+
+ENTRYPOINT ["java", "-jar", "app.jar"]
+```
+```
+- FROM
+  사용할 기본 이미지, 여기서는 Java 21 환경을 사용
+
+- WORKDIR
+  컨테이너 내부 작업 디렉토리를 지정
+
+- COPY
+  빌드된 .jar 파일을 컨테이너 내부로 복사
+
+- ENV
+  환경 변수를 설정(prod 프로필 활성화)
+
+- VOLUME
+  로그 등 데이터를 외부 볼륨으로 분리할 수 있도록 설정
+
+- EXPOSE
+  컨테이너가 사용하는 포트를 명시
+
+- ENTRYPOINT
+  컨테이너 실행 시 수행할 기본 명령어
+```
+
+### - Docker Compose 설치
+#### 1. 기존 설치 확인 후 삭제
+```
+rm -f ~/.docker/cli-plugins/docker-compose
+```
+#### 2. 폴더 만들기
+```
+mkdir -p ~/.docker/cli-plugins
+```
+#### 3. Compose 플러그인 다운로드 (v2.40.3 예시)
+```
+curl -SL https://github.com/docker/compose/releases/download/v2.40.3/docker‑compose‑linux‑x86_64 \
+  -o ~/.docker/cli‑plugins/docker‑compose
+```
+#### 4. 실행 권한 추가
+```
+chmod +x ~/.docker/cli‑plugins/docker‑compose
+```
+### - Docker Compose yml
+```
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: my-app
+
+    ports:
+      - "9007:9007"
+
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+
+    volumes:
+      - ./logs:/app/logs
+
+    restart: always
+```
+```
+- services
+  실행할 컨테이너 목록
+
+- build
+  Dockerfile 기반 이미지 생성
+
+- container_name
+  컨테이너 이름 지정
+
+- ports
+  외부 포트와 내부 포트 연결
+
+- environment
+  환경 변수 설정
+
+- volumes
+  파일/로그 저장 위치 연결
+
+- restart
+  서버 재부팅 시 자동 실행 설정
+```
 
 
-
-
-## 3. 파이널 배포
+# 3. 파이널 배포
 - 배포 방식 : Kubernetes(k3s 사용)
 <br/>
 
