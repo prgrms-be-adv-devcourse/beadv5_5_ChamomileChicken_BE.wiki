@@ -384,7 +384,7 @@ Java 모듈과 모니터링은 서로 다른 EC2에 존재하기 때문에,
 어떻게?
 ```
 medium -> large 접근 허용
-medium private IP -> large NodePort 접근 허용
+medium private IP -> large 각 모듈의 NodePort 접근 허용
 
 ```
 <br/>
