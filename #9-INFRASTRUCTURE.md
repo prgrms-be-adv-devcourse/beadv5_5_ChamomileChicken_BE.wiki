@@ -371,7 +371,7 @@ yml 파일 수정
         ↓
 api-gateway rollout restart
 ```
-### 모니터링
+## 모니터링
 #### - 모니터링 대상
 ```
 Java 기반 모듈
