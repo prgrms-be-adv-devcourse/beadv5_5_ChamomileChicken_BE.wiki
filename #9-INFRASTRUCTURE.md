@@ -389,7 +389,7 @@ medium private IP -> large 각 모듈의 NodePort 접근 허용
 ```
 <br/>
 
-# 파이널 기준 md path
+# 3. 파이널 기준 md path
 01. K3s 설치 : [k3s-install.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-install.md)
 02. K3s 간단 개념 :  [k3s-concept.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-concept.md)
 03. Java 기반 모듈 yml : [k3s-yml.md](https://github.com/prgrms-be-adv-devcourse/beadv5_5_ChamomileChicken_BE/blob/dev/docs/12_k3s/k3s-yml.md)
