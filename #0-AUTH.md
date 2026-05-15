@@ -33,7 +33,8 @@
     → kubectl rollout restart deployment/api-gateway-service                                                                                                                                                                                                                  
    
   이미지 재빌드 없이 라우팅·권한 정책만 교체된다.                                                                                                                                                                                                                             
-                                                                                                                                                                                                                                                                         
+  <br><br/><br><br/>
+                                                                                                                                                                                                                                                                       
                                                                                                                                                                                                                                                                               
   ## RBAC 매칭 전략                                                                                                                                                                                                                                                           
                   
