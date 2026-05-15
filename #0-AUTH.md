@@ -200,3 +200,47 @@
   로그인 / 재발급 / 로그아웃
       → DB 저장 완료 (이미 커밋됨)
       → Redis write skip → 로그 기록 후 정상 응답
+  ```
+
+
+  ## Redis 복구 시 정합성 문제 — 알려진 한계                                                                                                                                                                                                                                  
+   
+  Redis 다운 중에는 write가 DB에만 반영되고 Redis에는 skip된다.                                                                                                                                                                                                               
+  Redis가 복구되면 CB가 CLOSED로 전환되고
+  Gateway는 다시 Redis만 바라보게 되는데,                                                                                                                                                                                                                                     
+  이 시점에 두 가지 불일치가 발생할 수 있다.                                                                                                                                                                                                                                  
+                                                                                                                                                                                                                                                                              
+  **케이스 1 — Blacklist 불일치 (보안)**                                                                                                                                                                                                                                      
+                                                                                                                                                                                                                                                                              
+  ```
+  Redis 다운 중 → 로그아웃 → DB에만 blacklist 저장, Redis write skip
+  Redis 복구 → CB CLOSED → Gateway가 Redis만 조회
+  → Redis에 blacklist 없음 → 로그아웃된 토큰이 유효하게 통과
+  ```
+                                                                                                                                                                                                                                                                              
+  **케이스 2 — Refresh Token 불일치 (RTR 오탐)**                                                                                                                                                                                                                              
+   
+  ```
+  Redis 다운 중 → 재발급 → DB에 새 RT 저장, Redis write skip
+  Redis 복구 → CB CLOSED → 다음 재발급 시 Redis에서 구 RT 조회
+  → 사용자가 제출한 새 RT ≠ Redis의 구 RT → RTR 오탐 → 강제 로그아웃
+  ```                                                                                                                                                                                                                                                                         
+                                                                                                                                                                                                                                                                              
+  이 문제를 완전히 해결하려면 CB가 CLOSED로 전환되는 시점에                                                                                                                                                                                                                   
+  Redis 다운 구간의 DB 변경분을 Redis에 동기화하는 트리거가 필요하다.
+                                                                                                                                                                                                                                                                              
+  ```java         
+  circuitBreaker.getEventPublisher()
+      .onStateTransition(event -> {
+          if (event.getStateTransition() == HALF_OPEN_TO_CLOSED) {
+              syncRecentDbChangesToRedis();
+          }
+      });
+  ```
+
+  현재는 아래 두 가지로 위험 구간을 제한하는 수준에서 수용하고 있다.                                                                                                                                                                                                          
+   
+  - **AOF + PVC**: Redis 재시작 시 크래시 직전 상태로 복구되므로 불일치 구간이 실제 다운 시간으로 한정됨                                                                                                                                                                      
+  - **Access Token 짧은 TTL**: Blacklist 불일치는 토큰 만료 시 자연 해소됨
+                                                                                                                                                                                                                                                                              
+  완전한 정합성 보장은 미해결 과제로 남아있다. 
