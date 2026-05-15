@@ -77,85 +77,126 @@
  <br><br/><br><br/>
 
 
-  # 3. enrichIfAuthenticated — 화이트리스트 경로의 선택적 인증                                                                                                                                                                                                                
+# 3. Redis 장애 대응 — Circuit Breaker + DB Fallback                                                                                                                                                                                                                        
                                                                                                                                                                                                                                                                               
-  화이트리스트 경로는 JWT 없이도 접근 가능하다.                                                                                                                                                                                                                               
+  ## 기존 설계의 문제                                                                                                                                                                                                                                                         
    
-  그러나 로그인 상태라면 단순히 통과시키는 것보다                                                                                                                                                                                                                             
-  userId를 함께 전달하는 편이 더 유용한 경우가 있다.
+  초기에는 Refresh Token과 Blacklist를 Redis에만 저장했다.                                                                                                                                                                                                                    
+                  
+  이 구조에서 Redis가 다운되면 모든 토큰 검증이 불가능해져                                                                                                                                                                                                                    
+  인증 자체가 막히고 서비스 전체가 다운되는 상황이 발생했다.
                                                                                                                                                                                                                                                                               
-  예를 들어 상품 상세 조회(`GET /api/v1/products/{productId}`)는 비로그인 사용자도 접근할 수 있지만,                                                                                                                                                                          
-  로그인 상태라면 해당 조회가 유저 활동으로 기록되어 AI 추천 데이터로 축적된다.                                                                                                                                                                                               
+  Redis 지연이 길어지면 인증 대기가 쌓여                                                                                                                                                                                                                                      
+  서버 전체 성능이 함께 저하되는 문제도 있었다.                                                                                                                                                                                                                               
                                                                                                                                                                                                                                                                               
-  ```
-  GET /api/v1/products/{productId}  ← whitelist 경로
+  Redis 장애가 곧 서버 장애로 전파되는 구조였다.
 
-  enrichIfAuthenticated()
-    JWT 있음 → X-User-Id 주입
-    JWT 없음 → 그냥 통과
 
-  ProductService.searchById(productId, userId)
-    userId != null → ProductViewedEvent 발행
-                      → Kafka → AI 서비스 유저 활동 기록
-    userId == null → 이벤트 없음
+
+
+  ## 해결 — DB-first + 3단 레이어 Fallback
+
+  Refresh Token과 Blacklist를 **DB와 Redis 양쪽에 저장**하는 방식으로 전환했다.                                                                                                                                                                                               
+   
+  Redis는 캐시 역할이고 DB가 source of truth다.                                                                                                                                                                                                                               
+  Redis가 다운되어도 DB를 통해 인증을 이어갈 수 있다.
+                                                                                                                                                                                                                                                                              
+  ```             
+  [Gateway] Redis blacklist 조회
+      → Redis CB OPEN
+          → User 서비스 내부 API 호출 (GET /api/v1/auth/internal/token-status)
+              → DB 조회 (TokenBlacklist + User.forceLogoutAt)
+                  → Caffeine 60초 캐시 적용
+                    (Gateway 다중 노드에서 반복 요청 시 DB 부하 방지)
   ```                                                                                                                                                                                                                                                                         
-                                                                                                                                                                                                                                                                              
-  이를 위해 product 서비스의 상품 상세 컨트롤러는                                                                                                                                                                                                                             
-  `@CurrentUser(required = false)`로 선언되어 있어 userId가 없어도 에러가 발생하지 않는다.
-                                                                                                                                                                                                                                                                              
-  `enrichIfAuthenticated()`는 Redis 또는 Circuit Breaker 장애 상황에서는                                                                                                                                                                                                      
-  인증 실패로 처리하지 않고 그대로 요청을 통과시킨다 (`fail-open`).                                                                                                                                                                                                           
-                                                                                                                                                                                                                                                                              
-  화이트리스트 경로는 인증이 필수가 아니므로,                                                                                                                                                                                                                                 
-  보안보다 가용성을 우선하는 방향으로 설계했다.                                                                                                                                                                                                                               
- <br><br/><br><br/>
+             
+     
+                                                                                                                                                                                                                                                                
+                  
+  ## CB 설정을 극단적으로 잡은 이유
 
-
-  # 4. Redis 장애 대응 — Circuit Breaker + TokenStatusClient Fallback
+  CB 설정을 느슨하게 두면 CB가 열리기 전까지                                                                                                                                                                                                                                  
+  Redis 실패 응답이 클라이언트에게 503으로 그대로 전달되고
+  클라이언트가 retry를 해야만 정상 응답을 받을 수 있었다.                                                                                                                                                                                                                     
                                                                                                                                                                                                                                                                               
-  Gateway의 Redis 블랙리스트 조회는 Circuit Breaker로 보호된다.                                                                                                                                                                                                               
-   
-  CB가 `OPEN` 상태가 되면                                                                                                                                                                                                                                                     
-  User 서비스의 내부 API를 통해 fallback 검증을 수행한다.
-
-  ## 정상 흐름                                                                                                                                                                                                                                                                
-   
-  ```text                                                                                                                                                                                                                                                                     
-  Redis blacklist 조회
-      → 차단 또는 통과
+  이를 방지하기 위해 **1번 실패 시 즉시 OPEN → fallback으로 전환**되도록 설정했다.                                                                                                                                                                                            
+                                                                                                                                                                                                                                                                              
+  **Gateway CB (redis-auth)**                                                                                                                                                                                                                                                 
+                  
+  ```yaml                                                                                                                                                                                                                                                                     
+  sliding-window-size: 3
+  minimum-number-of-calls: 1
+  failure-rate-threshold: 34%   # 3번 중 1번 실패(33%) → 즉시 OPEN
+  wait-duration-in-open-state: 30s
+  permitted-number-of-calls-in-half-open-state: 2
   ```
+                                                                                                                                                                                                                                                                              
+  **User 서비스 CB (redis-read / redis-write)**                                                                                                                                                                                                                               
+   
+  ```java                                                                                                                                                                                                                                                                     
+  // read
+  slidingWindowSize: 1
+  minimumNumberOfCalls: 1
+  failureRateThreshold: 60%   // 1번 실패 = 100% > 60% → 즉시 OPEN
+  waitDurationInOpenState: 20s
 
-  ## 장애 흐름 (CB OPEN)
+  // write
+  slidingWindowSize: 1
+  minimumNumberOfCalls: 1
+  failureRateThreshold: 80%   // 1번 실패 = 100% > 80% → 즉시 OPEN
+  waitDurationInOpenState: 30s
+  ```
+     
+         
 
-  ```text
+
+  ## read / write CB를 분리한 이유
+
+  장애 성격이 다르기 때문이다.                                                                                                                                                                                                                                                
+   
+  | 구분 | 장애 성격 | CB OPEN 시 처리 |                                                                                                                                                                                                                                      
+  |------|-----------|-----------------|
+  | read | 가용성 저하 | null 반환 → DB fallback으로 조회 |                                                                                                                                                                                                                   
+  | write | 정합성 저하 | skip → DB는 이미 저장된 상태이므로 기능 영향 없음 |                                                                                                                                                                                                 
+                                                                                                                                                                                                                                                                              
+  write는 항상 DB에 먼저 저장한 뒤 Redis에 저장하므로                                                                                                                                                                                                                         
+  Redis write가 실패해도 DB는 정상 상태가 보장된다.                                                                                                                                                                                                                           
+                                                                                                                                                                                                                                                                              
+
+
+                                                                                                                                                                                                                                                                              
+  ## 전체 흐름 요약
+
+  **정상 상태**                                                                                                                                                                                                                                                               
+   
+  ```                                                                                                                                                                                                                                                                         
+  Redis blacklist 조회 → 차단 or 통과
+  ```                                                                                                                                                                                                                                                                         
+   
+  **Gateway Redis CB OPEN**
+  
+  ```
   RedisCircuitOpenException 발생
       → TokenStatusClient.check()
-
           GET /api/v1/auth/internal/token-status
-
-          헤더:
-          - X-Token
-          - X-User-Id
-          - X-Token-Iat
-          - X-Internal-Secret
-
-      → User 서비스 DB 기준으로 토큰 유효성 판단
+          헤더: X-Token, X-User-Id, X-Token-Iat, X-Internal-Secret
+          timeout: 3s, 1회 retry (100ms delay)
+      → User 서비스: DB로 블랙리스트 + forceLogout 검증
+      → 결과 Caffeine 캐시 (TTL: 60초)
   ```                                                                                                                                                                                                                                                                         
-   
-  ## 설계 포인트                                                                                                                                                                                                                                                              
-                  
-  같은 Redis 장애 상황이라도 경로의 성격에 따라 다르게 동작하도록 설계했다.
 
-  ### `enrichIfAuthenticated()`                                                                                                                                                                                                                                               
+  **User 서비스 Redis read CB OPEN**                                                                                                                                                                                                                                          
    
-  - 인증이 선택 사항인 화이트리스트 경로                                                                                                                                                                                                                                      
-  - Redis 조회 실패 시 `fail-open`
-  - 사용자 정보 주입만 생략하고 요청은 통과
-                                                                                                                                                                                                                                                                              
-  ### 일반 인증 필수 경로
-                                                                                                                                                                                                                                                                              
-  - 인증이 반드시 필요한 경로                                                                                                                                                                                                                                                 
-  - Redis 조회 실패 시 fallback 수행
-  - User 서비스 기준으로 토큰 유효성 재검증                                                                                                                                                                                                                                   
+  ```
+  reissue() 요청
+      → Redis 조회 실패 → null 반환
+      → DB에서 User.refreshToken 직접 조회
+      → 이후 RTR 검증 정상 진행
+  ```                                                                                                                                                                                                                                                                         
                   
-  즉, 선택적 인증 경로는 **가용성 우선**, 인증 필수 경로는 **보안 우선** 전략으로 분리했다.
+  **User 서비스 Redis write CB OPEN**                                                                                                                                                                                                                                         
+                  
+  ```
+  로그인 / 재발급 / 로그아웃
+      → DB 저장 완료 (이미 커밋됨)
+      → Redis write skip → 로그 기록 후 정상 응답
