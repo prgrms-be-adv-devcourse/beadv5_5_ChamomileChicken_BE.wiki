@@ -48,11 +48,9 @@
 
   ## RTR이란                                                                                                                                                                                                                                                                  
    
-  Refresh Token Rotation의 약자로,                                                                                                                                                                                                                                            
-  재발급 시 Refresh Token도 함께 교체하는 방식이다.
-                                                                                                                                                                                                                                                                              
-  이미 사용된 Refresh Token이 다시 제출되면                                                                                                                                                                                                                                   
-  누군가 탈취한 토큰을 재사용하는 시도로 간주하고                                                                                                                                                                                                                             
+  Refresh Token Rotation의 약자로, 재발급 시 Refresh Token도 함께 교체하는 방식이다.
+
+  이미 사용된 Refresh Token이 다시 제출되면 누군가 탈취한 토큰을 재사용하는 시도로 간주하고
   해당 계정의 모든 토큰을 즉시 무효화한다.                                                                                                                                                                                                                                    
                   
 
@@ -61,11 +59,9 @@
   RTR 감지 시 예외를 던지면서도 DB write는 반드시 커밋되어야 한다.                                                                                                                                                                                                            
                   
   기본적으로 예외가 발생하면 트랜잭션이 rollback된다.                                                                                                                                                                                                                         
-  `forceLogout()`과 `refreshToken = null` 처리도 같이 rollback되면
-  탈취된 토큰이 무효화되지 않은 채 401만 응답하는 상황이 생긴다.                                                                                                                                                                                                              
+  `forceLogout()`과 `refreshToken = null` 처리도 같이 rollback되면 탈취된 토큰이 무효화되지 않은 채 401만 응답하는 상황이 생긴다.                                                                                                                                                                                                              
                                                                                                                                                                                                                                                                               
-  `@Transactional(noRollbackFor = AuthException.class)`로                                                                                                                                                                                                                     
-  예외가 발생해도 DB write는 rollback 없이 커밋되도록 보장한다.
+  `@Transactional(noRollbackFor = AuthException.class)`로 예외가 발생해도 DB write는 rollback 없이 커밋되도록 보장한다.
 
   ```java
   @Transactional(noRollbackFor = AuthException.class)
