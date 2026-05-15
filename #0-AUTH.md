@@ -78,25 +78,35 @@
 
 
   # 3. enrichIfAuthenticated — 화이트리스트 경로의 선택적 인증                                                                                                                                                                                                                
-                  
-  화이트리스트 경로는 JWT 없이도 접근 가능하지만,                                                                                                                                                                                                                             
-  JWT가 존재한다면 사용자 정보를 함께 전달하는 편이 더 유용하다.
                                                                                                                                                                                                                                                                               
-  예를 들어 상품 목록 조회 API는 비로그인 사용자도 접근할 수 있지만,                                                                                                                                                                                                          
-  로그인 상태라면 개인화된 응답을 제공할 수 있다.
-                                                                                                                                                                                                                                                                              
-  `enrichIfAuthenticated()`는 화이트리스트 경로에서                                                                                                                                                                                                                           
-  유효한 JWT가 존재할 경우에만 아래 헤더를 주입한다.
-                                                                                                                                                                                                                                                                              
-  ```text         
-  X-User-Id
-  X-User-Role
-  ```                                                                                                                                                                                                                                                                         
+  화이트리스트 경로는 JWT 없이도 접근 가능하다.                                                                                                                                                                                                                               
    
-  또한 Redis 또는 Circuit Breaker 장애 상황에서는                                                                                                                                                                                                                             
-  인증 실패로 처리하지 않고 그대로 요청을 통과시킨다 (`fail-open`).
+  그러나 로그인 상태라면 단순히 통과시키는 것보다                                                                                                                                                                                                                             
+  userId를 함께 전달하는 편이 더 유용한 경우가 있다.
                                                                                                                                                                                                                                                                               
-  화이트리스트 경로는 인증이 필수가 아니므로,
+  예를 들어 상품 상세 조회(`GET /api/v1/products/{productId}`)는 비로그인 사용자도 접근할 수 있지만,                                                                                                                                                                          
+  로그인 상태라면 해당 조회가 유저 활동으로 기록되어 AI 추천 데이터로 축적된다.                                                                                                                                                                                               
+                                                                                                                                                                                                                                                                              
+  ```
+  GET /api/v1/products/{productId}  ← whitelist 경로
+
+  enrichIfAuthenticated()
+    JWT 있음 → X-User-Id 주입
+    JWT 없음 → 그냥 통과
+
+  ProductService.searchById(productId, userId)
+    userId != null → ProductViewedEvent 발행
+                      → Kafka → AI 서비스 유저 활동 기록
+    userId == null → 이벤트 없음
+  ```                                                                                                                                                                                                                                                                         
+                                                                                                                                                                                                                                                                              
+  이를 위해 product 서비스의 상품 상세 컨트롤러는                                                                                                                                                                                                                             
+  `@CurrentUser(required = false)`로 선언되어 있어 userId가 없어도 에러가 발생하지 않는다.
+                                                                                                                                                                                                                                                                              
+  `enrichIfAuthenticated()`는 Redis 또는 Circuit Breaker 장애 상황에서는                                                                                                                                                                                                      
+  인증 실패로 처리하지 않고 그대로 요청을 통과시킨다 (`fail-open`).                                                                                                                                                                                                           
+                                                                                                                                                                                                                                                                              
+  화이트리스트 경로는 인증이 필수가 아니므로,                                                                                                                                                                                                                                 
   보안보다 가용성을 우선하는 방향으로 설계했다.                                                                                                                                                                                                                               
  <br><br/><br><br/>
 
