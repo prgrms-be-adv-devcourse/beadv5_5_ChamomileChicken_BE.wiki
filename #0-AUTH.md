@@ -33,8 +33,7 @@
     → kubectl rollout restart deployment/api-gateway-service                                                                                                                                                                                                                  
    
   이미지 재빌드 없이 라우팅·권한 정책만 교체된다.                                                                                                                                                                                                                             
-                                                                                                                                                                                                                                                                              
-  ---                                                                                                                                                                                                                                                                         
+                                                                                                                                                                                                                                                                         
                                                                                                                                                                                                                                                                               
   ## RBAC 매칭 전략                                                                                                                                                                                                                                                           
                   
@@ -47,9 +46,8 @@
   `/api/v1/products/my`가 더 길므로 SELLER 전용 정책이 적용된다.                                                                                                                                                                                                              
                                                                                                                                                                                                                                                                               
   정책이 없는 경로는 인증만 통과하면 허용한다. 역할 제한이 필요한 경로만 정책 파일에 추가하면 된다.                                                                                                                                                                           
-                                                                                                                                                                                                                                                                              
-  ---                                                                                                                                                                                                                                                                         
-                  
+                                                                                                                                                                                                                                                                                                                                                                                                           
+    
   ## enrichIfAuthenticated — 화이트리스트 경로의 선택적 인증                                                                                                                                                                                                                  
    
   화이트리스트 경로는 JWT 없이도 통과하지만, JWT가 있으면 user context를 주입하는 편이 낫다.                                                                                                                                                                                  
@@ -60,9 +58,8 @@
                                                                                                                                                                                                                                                                               
   Redis 또는 CB 장애 시에는 인증 없이 통과한다 **(fail-open)**.                                                                                                                                                                                                               
   이 경로는 인증이 필수가 아니므로 가용성을 우선했다.
-                                                                                                                                                                                                                                                                              
-  ---             
-                                                                                                                                                                                                                                                                              
+
+
   ## Redis 장애 대응 — CB + TokenStatusClient fallback                                                                                                                                                                                                                        
    
   Gateway의 Redis 블랙리스트 조회는 Circuit Breaker로 보호된다.                                                                                                                                                                                                               
