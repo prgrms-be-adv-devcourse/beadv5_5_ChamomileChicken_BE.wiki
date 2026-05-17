@@ -444,3 +444,114 @@ public class ProductDocument {
 **Kafka consumer보다 먼저 실행되어야 한다.** `ApplicationRunner` 대신 `@PostConstruct`를 써야 초기화 순서를 보장할 수 있다.
 
 **ES는 검색 전용 복사본이다.** PostgreSQL이 source of truth고, ES는 그 복사본이다. ES가 다운되어도 DB는 정상 저장되어야 하고, 복구 후 재색인이 가능해야 한다. 이 원칙을 지키면 ES 장애가 서비스 전체 장애로 번지지 않는다.
+
+---
+
+# S3 파일 업로드를 도입하기까지
+                                              
+  ## 왜 이 설계가 필요했나                
+
+  상품 등록 시 이미지를 서버를 통해 전송하면 서버 메모리·트래픽 부담이 커진다.                                                                                                                                                                                                                     
+  클라이언트가 S3에 직접 업로드하되, 서버가 업로드 권한을 제한적으로 발급하는
+  **Presigned URL 방식**을 채택했다.                                                                                                                                                                                                                                                               
+                                                                                                                                                                                                                                                                                                   
+  ---                                     
+                                                                                                                                                                                                                                                                                                   
+  ## 흐름 한눈에 보기                                                                                                                                                                                                                                                                              
+                                                                                                                                                                                                                                                                                                   
+```
+  Client → [1] POST /files/upload-request                                                                                                                                                                                                                                                          
+               ↓  
+           Product Service: DB에 PENDING 상태 file 저장                                                                                                                                                                                                                                            
+           S3Uploader: Presigned PUT URL 발급 (contentType 서명 포함)
+               ↓ URL 반환                     
+  Client → [2] PUT {presignedUrl} (직접 S3 업로드)
+               ↓                                                                                                                                                                                                                                                                                   
+  Client → [3] PATCH /files/{fileId}/complete                                                                                                                                                                                                                                                      
+               ↓                                                                                                                                                                                                                                                                                   
+           Product Service: S3 headObject로 size·contentType 검증                                                                                                                                                                                                                                  
+           → 성공: status = SUCCESS                                                                                                                                                                                                                                                                
+           → 실패: status = FAIL, S3 객체 즉시 삭제
+```
+                                              
+  ---                                                                                                                                                                                                                                                                                              
+                  
+  ## 핵심 설계 결정                                                                                                                                                                                                                                                                                
+                                          
+  ### 1. contentType을 Presigned URL 서명에 포함                                                                                                                                                                                                                                                   
+                                                                                                                                                                                                                                                                                                   
+  AWS SDK v2는 presignPost를 지원하지 않아서 Presigned PUT을 쓴다.
+  PUT 서명 시 `contentType`을 포함시키면 클라이언트가 서명된 타입과 다른                                                                                                                                                                                                                           
+  Content-Type으로 업로드할 경우 S3가 자체적으로 거부한다.
+                                                                                                                                                                                                                                                                                                   
+```java                                 
+  .putObjectRequest(req -> req                                                                                                                                                                                                                                                                     
+      .bucket(s3Properties.getBucket())                                                                                                                                                                                                                                                            
+      .key(storagePath)                                                                                                                                                                                                                                                                            
+      .contentType(contentType)   // 서명에 포함                                                                                                                                                                                                                                                   
+  )
+```
+   
+  ### 2. headObject로 사후 검증                                                                                                                                                                                                                                                                        
+                                          
+  S3 Presigned PUT은 파일 크기를 S3 레벨에서 강제할 수 없다.                                                                                                                                                                                                                                       
+  업로드 완료 후 headObject로 실제 메타데이터를 조회해 size·contentType을                                                                                                                                                                                                                          
+  서버에서 한 번 더 검증한다. 파일을 다운로드하지 않으므로 비용·지연이 최소화된다.
+                                                                                                                                                                                                                                                                                                   
+  ### 3. 트랜잭션과 롤백 전략                     
+                                                                                                                                                                                                                                                                                                   
+  completeUpload는 noRollbackFor = FileException.class를 설정한다.                                                                                                                                                                                                                                 
+  검증 실패 시 confirmFail()로 상태를 FAIL로 바꿔야 하는데,                                                                                                                                                                                                                                        
+  예외가 트랜잭션을 롤백하면 이 상태 변경도 함께 사라지기 때문이다.                                                                                                                                                                                                                                
+                                                                                                                                                                                                                                                                                                   
+  validateAndConfirm은 REQUIRES_NEW + noRollbackFor를 함께 사용한다.
+  상품 등록 트랜잭션 안에서 호출되므로 파일 검증 실패가 상품 트랜잭션 전체를                                                                                                                                                                                                                       
+  롤백시키면 안 된다. 별도 트랜잭션으로 격리해 파일 상태만 독립적으로 커밋한다.                                                                                                                                                                                                                    
+                                                                                                                                                                                                                                                                                                   
+  ### 4. S3 삭제는 트랜잭션 커밋 후                                                                                                                                                                                                                                                                    
+                                                                                                                                                                                                                                                                                                   
+  검증 실패 시 S3 객체를 삭제하는 시점을 @TransactionalEventListener(AFTER_COMMIT)으로 처리한다.                                                                                                                                                                                                   
+  DB 커밋 전에 삭제하면, DB 롤백 시 S3에는 없고 DB에는 PENDING이 남는 불일치가 생긴다.                                                                                                                                                                                                             
+                                                                                                                                                                                                                                                                                                   
+  ```java         
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)                                                                                                                                                                                                                               
+  public void handleFileCleanup(FileCleanupEvent event) {
+      s3Uploader.deleteObject(event.storagePath());
+  }
+  ```                                            
+                                                                                                                                                                                                                                                                                                   
+  ### 5. 설정값 외부화                        
+                                                                                                                                                                                                                                                                                                   
+  허용 contentType 목록과 최대 파일 크기는 @ConfigurationProperties로 분리해                                                                                                                                                                                                                       
+  코드 변경 없이 application.yml에서 관리한다.
+                                                                                                                                                                                                                                                                                                   
+```yaml
+file:
+  upload:
+    allowed-content-types:
+      - image/jpeg
+      - image/png
+    max-file-size: 10485760  # 10MiB
+```
+
+---
+
+## 잔여 PENDING 파일 정리
+
+업로드 요청 후 완료 API를 호출하지 않은 파일이 `PENDING` 상태로 남을 수 있다.
+
+매일 새벽 3시 스케줄러가 24시간 이상 `PENDING` 상태인 파일을 일괄 `FAIL` 처리하고  
+S3에서 삭제한다.
+
+대량 데이터 처리 시에는 `Stream` + `@QueryHints(HINT_FETCH_SIZE = 1000)`를 사용하여  
+메모리에 모든 데이터를 한꺼번에 적재하지 않고 처리한다.
+
+---
+
+## 허용 MIME 타입 / 크기 제한
+
+| 항목 | 값 |
+|---|---|
+| 허용 타입 | `image/jpeg`, `image/png` |
+| 최대 크기 | `10 MiB (10,485,760 bytes)` |
+| Presigned URL 유효시간 | S3 설정값 기준 (분 단위) |
